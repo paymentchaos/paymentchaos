@@ -23,6 +23,32 @@ export interface ChaosOperatorDefinition<P> {
   apply(plan: PlanDraft, rng: Rng, params: P): PlanDraft;
 }
 
+/**
+ * Most deliveries one plan may hold (ADR 0004). The schema bounds counts only from below,
+ * so without this a single `times` or `deliveries` value could allocate millions of
+ * deliveries and exhaust memory before anything is sent.
+ */
+export const MAX_PLAN_DELIVERIES = 10_000;
+
+/**
+ * Throw a CONFIG_INVALID error if adding `added` deliveries would exceed
+ * {@link MAX_PLAN_DELIVERIES}. Operators call this before allocating them.
+ */
+export function requirePlanSize(
+  plan: PlanDraft,
+  operator: string,
+  eventType: string,
+  added: number,
+): void {
+  const total = plan.deliveries.length + added;
+  if (total <= MAX_PLAN_DELIVERIES) return;
+  throw new PaymentChaosError(
+    "CONFIG_INVALID",
+    messages.chaosPlanTooLarge(operator, eventType, total, MAX_PLAN_DELIVERIES),
+    { details: { operator, eventType, deliveries: total, limit: MAX_PLAN_DELIVERIES } },
+  );
+}
+
 /** Throw a CONFIG_INVALID error unless the plan delivers at least one `eventType`. */
 export function requireEventType(plan: PlanDraft, operator: string, eventType: string): void {
   if (plan.deliveries.some((d) => d.event.type === eventType)) return;

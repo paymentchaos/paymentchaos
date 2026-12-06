@@ -24,3 +24,14 @@ YAML is parsed with a library that preserves source positions, so validation err
 - The scenario schema is versioned (`version: 1`); additive fields are minor, removals/renames are breaking and need an ADR.
 - `chaos` is an ordered list of operators applied in sequence; order is significant and preserved.
 - Secrets never appear in scenario or config files, only env var references (see ADR 0006).
+
+## Amendment 2026-12-06: plan size limit
+
+Status: Accepted · 2026-12-06
+
+A compiled plan holds at most **10,000 deliveries**. The schema bounds `duplicate.times` and `concurrent.deliveries` only from below, and a 2026-12-04 sandbox audit showed that `times: 50000000` or `deliveries: 9007199254740991` exhausts memory during planning, before any request is sent.
+
+- The limit applies to the whole plan, so operators that are each reasonable can't add up past it.
+- Operators check the size their expansion would reach arithmetically, before allocating it, and fail with `CONFIG_INVALID` (exit `2`) naming the operator, event, projected size and limit.
+- The schema is unchanged: version 1 scenarios that were valid and plannable stay valid. Only plans that previously could not be built in practice are now rejected.
+- 10,000 is far above any documented provider retry count and leaves room for heavy concurrency tests. Raising it is a minor change; lowering it needs a new amendment.
