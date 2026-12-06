@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.23.4"
+  },
   "scripts": {
     "build": "astro check && astro build && tsx scripts/check-csp.ts",
     "dev": "astro dev",
