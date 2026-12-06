@@ -7,6 +7,7 @@ import {
   type Scenario,
 } from "../contracts/index.ts";
 import { messages } from "../messages.ts";
+import { requireDeliveryLimit } from "../operators/definition.ts";
 import {
   applyChaos,
   defaultOperatorRegistry,
@@ -87,6 +88,12 @@ export function compilePlan(
     ...(apiVersion === undefined ? {} : { apiVersion }),
   });
 
+  // Before encoding and drafting, which allocate per event.
+  requireDeliveryLimit(
+    events.length,
+    (count, limit) => messages.flowTooLarge(adapter.id, scenario.flow, count, limit),
+    { provider: adapter.id, flow: scenario.flow },
+  );
   const encodeContext = apiVersion === undefined ? {} : { apiVersion };
   const bodies = new Map<EventId, Buffer>();
   for (const event of events) {

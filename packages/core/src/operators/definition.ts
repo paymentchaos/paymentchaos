@@ -14,7 +14,9 @@ export type OperatorParams<K extends OperatorName> = Extract<ChaosOperator, Reco
 
 /**
  * A chaos operator: a pure `(plan, rng, params) => plan` transform. Operators must not
- * read the wall clock or the platform RNG, and must not mutate their input.
+ * read the wall clock or the platform RNG, and must not mutate their input. An operator
+ * that adds deliveries must call {@link requirePlanSize} before building them: the
+ * registry rejects an oversized result, but only after the operator has allocated it.
  */
 export interface ChaosOperatorDefinition<P> {
   readonly name: string;
@@ -47,6 +49,22 @@ export function requirePlanSize(
     messages.chaosPlanTooLarge(operator, eventType, total, MAX_PLAN_DELIVERIES),
     { details: { operator, eventType, deliveries: total, limit: MAX_PLAN_DELIVERIES } },
   );
+}
+
+/**
+ * Throw an INTERNAL error if extension code (a provider adapter or a custom operator)
+ * handed the engine more than {@link MAX_PLAN_DELIVERIES} deliveries. Scenario values
+ * can't cause this; the built-in operators reject those earlier with CONFIG_INVALID.
+ */
+export function requireDeliveryLimit(
+  count: number,
+  message: (count: number, limit: number) => string,
+  details: Record<string, unknown>,
+): void {
+  if (count <= MAX_PLAN_DELIVERIES) return;
+  throw new PaymentChaosError("INTERNAL", message(count, MAX_PLAN_DELIVERIES), {
+    details: { ...details, deliveries: count, limit: MAX_PLAN_DELIVERIES },
+  });
 }
 
 /** Throw a CONFIG_INVALID error unless the plan delivers at least one `eventType`. */

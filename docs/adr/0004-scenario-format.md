@@ -32,6 +32,7 @@ Status: Accepted · 2026-12-06
 A compiled plan holds at most **10,000 deliveries**. The schema bounds `duplicate.times` and `concurrent.deliveries` only from below, and a 2026-12-04 sandbox audit showed that `times: 50000000` or `deliveries: 9007199254740991` exhausts memory during planning, before any request is sent.
 
 - The limit applies to the whole plan, so operators that are each reasonable can't add up past it.
-- Operators check the size their expansion would reach arithmetically, before allocating it, and fail with `CONFIG_INVALID` (exit `2`) naming the operator, event, projected size and limit.
-- The schema is unchanged: version 1 scenarios that were valid and plannable stay valid. Only plans that previously could not be built in practice are now rejected.
+- The built-in operators check the size their expansion would reach arithmetically, before allocating it, and fail with `CONFIG_INVALID` (exit `2`) naming the operator, event, projected size and limit.
+- Extension code is checked at the engine's boundaries: the events a provider adapter generates (before they are encoded), a draft passed to `applyChaos`, and each operator's result. Exceeding the limit there is a bug in the extension and fails with `INTERNAL`. A custom operator must call `requirePlanSize` before building a larger plan; the engine can only reject its result after it has been allocated.
+- **This is a behavior change.** The schema is unchanged, but version 1 scenarios that planned more than 10,000 deliveries now fail; for example, a single-event flow with `duplicate.times: 10000` built 10,001 deliveries before this amendment. No version of `@paymentchaos/core` has been published (it is at `0.0.0`), so no released user is affected. Under the 0.x convention the changeset is a minor bump, not a patch.
 - 10,000 is far above any documented provider retry count and leaves room for heavy concurrency tests. Raising it is a minor change; lowering it needs a new amendment.

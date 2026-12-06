@@ -38,6 +38,10 @@ export const messages = {
     `Chaos operator "${operator}" targets event "${eventType}", but flow "${flow}" never delivers it. Use one of: ${available.join(", ")}.`,
   chaosPlanTooLarge: (operator: string, eventType: string, total: number, limit: number) =>
     `Chaos operator "${operator}" on "${eventType}" would plan ${String(total)} deliveries; a plan holds at most ${String(limit)}. Lower its count, or split the scenario into several smaller ones.`,
+  flowTooLarge: (provider: string, flow: string, count: number, limit: number) =>
+    `Provider "${provider}" generated ${String(count)} events for flow "${flow}"; a plan holds at most ${String(limit)} deliveries. This is a bug in the provider adapter: a flow must generate fewer events.`,
+  chaosOperatorTooLarge: (operator: string, count: number, limit: number) =>
+    `Chaos operator "${operator}" returned ${String(count)} deliveries; a plan holds at most ${String(limit)}. This is a bug in the operator: it must call requirePlanSize before adding deliveries.`,
   chaosOperatorUnknown: (name: string, known: readonly string[]) =>
     `Unknown chaos operator "${name}". Known operators: ${known.join(", ")}.`,
   providerMismatch: (scenarioProvider: string, adapterId: string) =>
