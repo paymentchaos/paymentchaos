@@ -146,6 +146,22 @@ describe("compilePlan", () => {
     );
   });
 
+  it("rejects a flow that generates more events than a plan holds, before encoding them", () => {
+    const flood = createFakeProvider({ flows: { f: Array.from({ length: 10_001 }, () => "a") } });
+    let encoded = 0;
+    const adapter: ProviderAdapter = {
+      ...flood,
+      encode: (event, ctx) => {
+        encoded++;
+        return flood.encode(event, ctx);
+      },
+    };
+    expect(() => compile(scenario({ flow: "f", chaos: [] }), 1, undefined, adapter)).toThrow(
+      /Provider "fake" generated 10001 events for flow "f"; a plan holds at most 10000/,
+    );
+    expect(encoded).toBe(0);
+  });
+
   it("changes the hash when the seed, chaos, flow params or apiVersion change", () => {
     const base = compile(scenario(), 1).plan.planHash;
     expect(compile(scenario(), 2).plan.planHash).not.toBe(base);

@@ -2,7 +2,7 @@ import { type ChaosOperator, PaymentChaosError, type Rng } from "../contracts/in
 import { messages } from "../messages.ts";
 import { normalizeDraft, type PlanDraft } from "../plan/draft.ts";
 import { concurrent, delay, duplicate, reorder } from "./builtins.ts";
-import type { ChaosOperatorDefinition } from "./definition.ts";
+import { type ChaosOperatorDefinition, requireDeliveryLimit } from "./definition.ts";
 
 /** Operators by scenario key. Params are validated by the scenario schema beforehand. */
 export type OperatorRegistry = ReadonlyMap<string, ChaosOperatorDefinition<never>>;
@@ -34,6 +34,11 @@ export function applyChaos(
   rng: Rng,
   registry: OperatorRegistry = defaultOperatorRegistry,
 ): PlanDraft {
+  requireDeliveryLimit(
+    draft.deliveries.length,
+    (count, limit) => messages.flowTooLarge(draft.provider, draft.flow, count, limit),
+    { provider: draft.provider, flow: draft.flow },
+  );
   let plan = normalizeDraft(draft);
   chaos.forEach((op, i) => {
     const name = operatorName(op);
@@ -48,7 +53,13 @@ export function applyChaos(
       );
     }
     const params = (op as Record<string, unknown>)[name];
-    plan = normalizeDraft(definition.apply(plan, rng.fork(`chaos:${String(i)}:${name}`), params));
+    const result = definition.apply(plan, rng.fork(`chaos:${String(i)}:${name}`), params);
+    requireDeliveryLimit(
+      result.deliveries.length,
+      (count, limit) => messages.chaosOperatorTooLarge(name, count, limit),
+      { operator: name, index: i },
+    );
+    plan = normalizeDraft(result);
   });
   return plan;
 }

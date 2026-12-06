@@ -7,6 +7,7 @@ import { createLogicalClock } from "../runtime/clock.ts";
 import { createIdFactory } from "../runtime/ids.ts";
 import { createRng } from "../runtime/rng.ts";
 import { createFakeProvider } from "../testing/fake-provider.ts";
+import { type ChaosOperatorDefinition, MAX_PLAN_DELIVERIES } from "./definition.ts";
 import { applyChaos } from "./registry.ts";
 
 function draftOf(types: readonly string[], seed = 1): PlanDraft {
@@ -156,6 +157,75 @@ describe("applyChaos errors", () => {
   it("rejects unknown operators", () => {
     const bogus = { lostAck: { event: "a" } } as unknown as ChaosOperator;
     expect(() => run(draftOf(["a"]), [bogus])).toThrow(/Unknown chaos operator "lostAck"/);
+  });
+
+  it.each([
+    // Three deliveries, two of them `a` events: the count applies to each `a`.
+    [{ duplicate: { event: "a", times: 50_000_000 } }, 3 + 2 * 50_000_000],
+    [
+      { concurrent: { event: "a", deliveries: Number.MAX_SAFE_INTEGER } },
+      3 + 2 * (Number.MAX_SAFE_INTEGER - 1),
+    ],
+  ] as const)("rejects %j before allocating its deliveries", (op, deliveries) => {
+    const draft = draftOf(["a", "b", "a"]);
+    const started = performance.now();
+    try {
+      run(draft, [op as ChaosOperator]);
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toBeInstanceOf(PaymentChaosError);
+      expect((error as PaymentChaosError).code).toBe("CONFIG_INVALID");
+      expect((error as PaymentChaosError).details).toMatchObject({
+        eventType: "a",
+        deliveries,
+        limit: MAX_PLAN_DELIVERIES,
+      });
+    }
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it("caps the plan across operators, not only within one", () => {
+    const at = (times: number) => [
+      { duplicate: { event: "a", times } },
+      { concurrent: { event: "b", deliveries: 2 } },
+    ];
+    // 1 + times copies of `a` plus 2 deliveries of `b`.
+    expect(run(draftOf(["a", "b"]), at(MAX_PLAN_DELIVERIES - 3)).deliveries).toHaveLength(
+      MAX_PLAN_DELIVERIES,
+    );
+    expect(() => run(draftOf(["a", "b"]), at(MAX_PLAN_DELIVERIES - 2))).toThrow(
+      /would plan 10001 deliveries; a plan holds at most 10000/,
+    );
+  });
+
+  it("rejects an oversized starting draft before normalizing it", () => {
+    const draft = draftOf(Array.from({ length: MAX_PLAN_DELIVERIES + 1 }, () => "a"));
+    expect(() => run(draft, [])).toThrow(
+      expect.objectContaining({
+        code: "INTERNAL",
+        details: expect.objectContaining({ flow: "f", deliveries: 10_001 }),
+      }),
+    );
+    expect(() => run(draftOf(["a"]), [])).not.toThrow();
+  });
+
+  it("rejects a custom operator that returns more deliveries than a plan holds", () => {
+    const flood = (n: number): ChaosOperatorDefinition<never> => ({
+      name: "duplicate",
+      models: "test double",
+      apply: (plan) => ({
+        ...plan,
+        deliveries: Array.from({ length: n }, () => plan.deliveries[0] as Delivery),
+      }),
+    });
+    const op: ChaosOperator = { duplicate: { event: "a", times: 1 } };
+    const registry = (n: number) => new Map([["duplicate", flood(n)]]);
+    expect(
+      applyChaos(draftOf(["a"]), [op], rng, registry(MAX_PLAN_DELIVERIES)).deliveries,
+    ).toHaveLength(MAX_PLAN_DELIVERIES);
+    expect(() => applyChaos(draftOf(["a"]), [op], rng, registry(MAX_PLAN_DELIVERIES + 1))).toThrow(
+      /Chaos operator "duplicate" returned 10001 deliveries; a plan holds at most 10000/,
+    );
   });
 
   it("does not mutate its input", () => {

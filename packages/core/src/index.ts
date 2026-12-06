@@ -32,6 +32,7 @@ export type {
   OperatorName,
   OperatorParams,
 } from "./operators/definition.ts";
+export { MAX_PLAN_DELIVERIES, requirePlanSize } from "./operators/definition.ts";
 export {
   applyChaos,
   defaultOperatorRegistry,

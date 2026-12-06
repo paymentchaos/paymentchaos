@@ -4,6 +4,7 @@ import {
   type ChaosOperatorDefinition,
   type OperatorParams,
   requireEventType,
+  requirePlanSize,
 } from "./definition.ts";
 
 /**
@@ -32,6 +33,7 @@ export const duplicate: ChaosOperatorDefinition<OperatorParams<"duplicate">> = {
     plan.deliveries.forEach((d, i) => {
       if (d.event.type === event) lastIndexById.set(d.event.id, i);
     });
+    requirePlanSize(plan, "duplicate", event, lastIndexById.size * times);
     const deliveries: Delivery[] = [];
     plan.deliveries.forEach((d, i) => {
       deliveries.push(d);
@@ -104,6 +106,10 @@ export const concurrent: ChaosOperatorDefinition<OperatorParams<"concurrent">> =
     "A provider retry overlapping a slow first attempt; exposes non-atomic check-then-insert idempotency.",
   apply(plan: PlanDraft, _rng, { event, deliveries: count }) {
     requireEventType(plan, "concurrent", event);
+    const matching = new Set(
+      plan.deliveries.flatMap((d) => (d.event.type === event ? [d.event.id] : [])),
+    );
+    requirePlanSize(plan, "concurrent", event, matching.size * (count - 1));
     let groups = new Set(plan.deliveries.flatMap((d) => d.concurrencyGroup ?? [])).size;
     const seen = new Set<string>();
     const deliveries: Delivery[] = [];

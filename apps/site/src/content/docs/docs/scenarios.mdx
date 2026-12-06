@@ -55,7 +55,9 @@ Optional fields:
 ## M1 operators
 
 Chaos operators run in the order written. Every `event` must be an event type of the
-selected flow; otherwise the CLI exits `2` and lists the valid ones.
+selected flow; otherwise the CLI exits `2` and lists the valid ones. A plan holds at
+most 10,000 deliveries in total: a `duplicate` or `concurrent` count that would go past
+that also exits `2`.
 
 ### `duplicate`
 
